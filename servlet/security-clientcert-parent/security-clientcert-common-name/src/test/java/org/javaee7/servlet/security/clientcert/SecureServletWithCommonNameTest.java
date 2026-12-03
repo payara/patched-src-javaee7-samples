@@ -111,6 +111,10 @@ public class SecureServletWithCommonNameTest {
         // Only test TLS v1.2 for now
         System.setProperty("jdk.tls.client.protocols", "TLSv1.2");
         
+        // Make sure the server is running (a managed server is only started by Arquillian after this method),
+        // as the set command below needs a running server
+        restartContainer();
+
         //Enable flag to allow connection through common name onlys
         List<String> cmd = new ArrayList<>();
 
@@ -123,18 +127,21 @@ public class SecureServletWithCommonNameTest {
 
         // Add the client certificate that we just generated to the trust store of the server.
         // That way the server will trust our certificate.
-        // Set the actual domain used with -Dpayara_domain=[domain name] 
+        // Set the actual domain used with -Dpayara.domain.name=[domain name]
         addCertificateToContainerTrustStore(clientCertificate);
 
         // Also add the server's certificate to the client's trust store
         // This is needed because the server is using a self-signed certificate
 
         // Get the server's certificate chain
-        X509Certificate[] serverCerts = getCertificateChainFromServer("localhost", 8181);
+        X509Certificate[] serverCerts = getCertificateChainFromServer("localhost", ServerOperations.getContainerHttpsPort());
 
         // Create a temporary trust store with the server's certificate
         String trustStorePath = createTempJKSTrustStore(serverCerts);
-        System.setProperty("javax.net.ssl.trustStore", trustStorePath);
+        if (!ServerOperations.isEmbedded()) {
+            // The embedded server shares this JVM, and would then use this trust store instead of its own
+            System.setProperty("javax.net.ssl.trustStore", trustStorePath);
+        }
         System.out.println("Using custom trust store with server certificate at: " + trustStorePath);;
         
         System.out.println("Adding user for glassfish-remote");
